@@ -213,7 +213,6 @@ export {
   type Metrics,
   type MetricTags,
 } from "./observability";
-export { noopReceiptSink, InMemoryReceiptSink, type ReceiptSink } from "./receipts";
 export {
   PostgresReceiptStore,
   RECEIPTS_MIGRATION_SQL,

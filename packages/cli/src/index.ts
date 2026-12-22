@@ -53,8 +53,15 @@ import {
   parseResolveArgs,
   resolveHeldRun,
 } from "./runs.js";
-import { parseReceiptArgs, RECEIPT_USAGE, showReceipt } from "./receipt.js";
-import { AccountInspector } from "@corridor/stellar";
+import { SorobanReceiptContractClient } from "@corridor/receipts";
+import {
+  parseReceiptArgs,
+  RECEIPT_USAGE,
+  showReceipt,
+  submitReceipt,
+  type ReceiptArgs,
+} from "./receipt.js";
+import { AccountInspector, LocalKeypairSigner } from "@corridor/stellar";
 import { finalizeCanary } from "./proof.js";
 import { EXIT_NOT_COMPLETED, executeCanary } from "./wire.js";
 import {
@@ -83,7 +90,7 @@ import {
   type RegistryNetwork,
 } from "./plan-registry.js";
 import { routesCommand } from "./routes.js";
-import { keysCommand } from "./keys.js";
+import { defaultReceiptsDeployment, keysCommand } from "./keys.js";
 
 /** The first line is the main usage text; the breaker help follows it. */
 const USAGE = [
@@ -100,6 +107,7 @@ const USAGE = [
   "       corridor keys check <domain> [--contract <C...>] [--network <testnet|public>] [--rpc <url>] [--json]",
   "       corridor completion <bash|zsh|fish>",
   "       corridor receipt show <runId> [--anchor <domain>] [--json]",
+  "       corridor receipt submit <runId> [--anchor <domain>] [--dry-run] [--network testnet|public] [--contract <C...>] [--rpc <url>]",
   "",
   "corridor breaker — inspect and reopen halted lanes (reads DATABASE_URL):",
   BREAKER_USAGE,
@@ -487,13 +495,39 @@ async function receiptCommand(argv: string[]): Promise<number> {
   const pool = new Pool({ connectionString });
   try {
     await migrate(pool);
-    return await showReceipt(parsed, {
+    const stores = {
       runs: new PostgresIdempotencyStore(pool),
       receipts: new PostgresReceiptStore(pool),
-    });
+    };
+    if (parsed.subcommand === "show") return await showReceipt(parsed, stores);
+    if (parsed.dryRun) return await submitReceipt(parsed, stores);
+    const client = receiptContractClient(parsed);
+    if (typeof client === "string") {
+      console.error(`✗ ${client}`);
+      return EXIT_USAGE;
+    }
+    return await submitReceipt(parsed, stores, client);
   } finally {
     await pool.end();
   }
+}
+
+/** The client that signs with the business's key, or what is missing. */
+function receiptContractClient(args: ReceiptArgs): SorobanReceiptContractClient | string {
+  const secret = process.env.CORRIDOR_SIGNER_SECRET;
+  if (!secret) return "missing required env var CORRIDOR_SIGNER_SECRET";
+  const deployment = defaultReceiptsDeployment(args.network);
+  const contractId =
+    args.contractId ?? process.env.CORRIDOR_RECEIPTS_CONTRACT_ID ?? deployment.contractId;
+  if (!contractId) return `no receipts contract for ${args.network}; pass --contract`;
+  return new SorobanReceiptContractClient({
+    contractId,
+    networkPassphrase: deployment.networkPassphrase,
+    rpcUrl: args.rpcUrl ?? deployment.rpcUrl,
+    signer: LocalKeypairSigner.fromSecret(secret),
+    // Naming --network public is the decision to publish there.
+    allowPublicNetwork: args.network === "public",
+  });
 }
 
 async function withStore(
@@ -646,7 +680,7 @@ const COMPLETION_FLAGS: Record<string, readonly string[]> = {
   ],
   diff: [],
   keys: ["check", "--contract", "--network", "--rpc", "--json"],
-  receipt: ["show", "--anchor", "--json"],
+  receipt: ["show", "submit", "--anchor", "--json", "--dry-run", "--network", "--contract"],
   doctor: ["--live", "--network"],
   completion: ["bash", "zsh", "fish"],
 };
