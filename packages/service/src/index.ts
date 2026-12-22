@@ -9,7 +9,7 @@
 // The core is a pure `route()` you can unit-test without binding a socket;
 // `server()` is a thin node:http adapter around it.
 
-import { PROVENANCE_VALUES, type Receipt } from "@corridor/receipts";
+import { PROVENANCE_VALUES, RECEIPT_STATUSES, type Receipt } from "@corridor/receipts";
 import {
   createServer as httpCreateServer,
   type IncomingMessage,
@@ -1343,6 +1343,62 @@ export function createService(options: ServiceOptions): Service {
       return {
         status: 200,
         body: { provenance: receipt.provenance, receipt: receiptView(receipt) },
+      };
+    }
+
+    // --- GET /receipts ---
+    if (req.method === "GET" && path === "/receipts") {
+      const store = options.deps.idempotency;
+      if (!options.receipts || !store?.list) {
+        return {
+          status: 501,
+          body: {
+            error: "RECEIPTS_UNSUPPORTED",
+            message: "this service needs a receipt store and a run store that can list",
+          },
+        };
+      }
+      const query = new URLSearchParams(req.query ?? new URLSearchParams());
+      const anchor = query.get("anchor");
+      const status = query.get("status");
+      query.delete("anchor");
+      query.delete("status");
+      const bad = (field: string, reason: string) => ({
+        status: 400,
+        body: { error: "invalid list query", field, reason },
+      });
+      // Receipts carry no owner, so the page is over the caller's own runs.
+      if (query.has("state") || query.has("corridorId")) {
+        return bad(query.has("state") ? "state" : "corridorId", "unknown parameter");
+      }
+      if (anchor === "") return bad("anchor", "must not be empty");
+      if (status !== null && !(RECEIPT_STATUSES as readonly string[]).includes(status)) {
+        return bad("status", "not a receipt status");
+      }
+      const parsed = parseListQuery(query);
+      if (!parsed.ok) return bad(parsed.error.field, parsed.error.reason);
+      const page = await store.list({
+        ...parsed.value,
+        ...(caller ? { owners: [caller.owner, ...caller.ownerAliases] } : {}),
+      });
+      const receipts = [];
+      for (const run of page.runs) {
+        const receipt = await bestReceipt(options.receipts, run);
+        if (!receipt) continue;
+        if (anchor !== null && receipt.anchorDomain !== anchor) continue;
+        if (status !== null && receipt.status !== status) continue;
+        receipts.push({
+          idempotencyKey: run.idempotencyKey,
+          provenance: receipt.provenance,
+          receipt: receiptView(receipt),
+        });
+      }
+      return {
+        status: 200,
+        body: {
+          receipts,
+          ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+        },
       };
     }
 

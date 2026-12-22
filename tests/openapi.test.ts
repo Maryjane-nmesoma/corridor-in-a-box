@@ -234,6 +234,7 @@ describe("openapi.yaml: the document", () => {
         "/payments/{key}",
         "/payments/{key}/receipt",
         "/readyz",
+        "/receipts",
         "/routes",
         "/routes/compare",
       ].sort(),

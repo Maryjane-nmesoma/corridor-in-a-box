@@ -105,3 +105,37 @@ describe("GET /payments/:key/receipt", () => {
     expect((await get(await service(), "secret-acme")).status).toBe(501);
   });
 });
+
+describe("GET /receipts", () => {
+  const list = async (s: Awaited<ReturnType<typeof service>>, secret: string, query = "") =>
+    s.route({
+      method: "GET",
+      path: "/receipts",
+      query: new URLSearchParams(query),
+      headers: { authorization: `Bearer ${secret}` },
+    });
+
+  it("lists only the caller's receipts, filtered by anchor and status", async () => {
+    const s = await service(reader([receipt("anchor-signed", "s")]));
+
+    expect((await list(s, "secret-acme")).body).toMatchObject({
+      receipts: [{ idempotencyKey: "p1", provenance: "anchor-signed" }],
+    });
+    expect((await list(s, "secret-other")).body).toEqual({ receipts: [] });
+    for (const [query, count] of [
+      ["anchor=d.example&status=completed", 1],
+      ["anchor=x.example", 0],
+      ["status=refunded", 0],
+    ] as const) {
+      const body = (await list(s, "secret-acme", query)).body as { receipts: unknown[] };
+      expect(body.receipts, query).toHaveLength(count);
+    }
+  });
+
+  it("refuses a query it does not understand", async () => {
+    const s = await service(reader([]));
+    for (const query of ["status=nope", "anchor=", "state=completed", "limit=0", "x=1"]) {
+      expect((await list(s, "secret-acme", query)).status, query).toBe(400);
+    }
+  });
+});
