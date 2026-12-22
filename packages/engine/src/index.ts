@@ -214,6 +214,7 @@ export {
   type MetricTags,
 } from "./observability";
 export { noopReceiptSink, InMemoryReceiptSink, type ReceiptSink } from "./receipts";
+export { quoteHash, type QuoteCommitment } from "./quote-commitment";
 export { quoteWindowCheck } from "./quoteWindow";
 export {
   type QuoteProvider,

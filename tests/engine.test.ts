@@ -3690,3 +3690,43 @@ describe("routing choice in the audit trail", () => {
     expect(JSON.stringify(choice)).not.toContain("SPEI");
   });
 });
+
+describe("sender-recorded quote commitment (#928)", () => {
+  it("commits the quote before settling, labelled as the sender's", async () => {
+    const d = deps();
+    const order: string[] = [];
+    const submit = d.submitter.submit.bind(d.submitter);
+    const commitQuote = vi.fn(async () => {
+      order.push("commit");
+    });
+    const r = await execute(intent("commit"), corridor(), {
+      ...d,
+      submitter: {
+        ...d.submitter,
+        submit: async (req) => {
+          order.push("settle");
+          return submit(req);
+        },
+      },
+      commitQuote,
+    });
+
+    expect(r.ok).toBe(true);
+    expect(order).toEqual(["commit", "settle"]);
+    expect(commitQuote).toHaveBeenCalledWith({
+      provenance: "sender-recorded",
+      idempotencyKey: "commit",
+      quoteHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+  });
+
+  it("goes on paying when the commitment fails", async () => {
+    const r = await execute(intent("commit-fails"), corridor(), {
+      ...deps(),
+      commitQuote: async () => {
+        throw new Error("rpc down");
+      },
+    });
+    expect(r.ok).toBe(true);
+  });
+});

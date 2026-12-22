@@ -89,6 +89,7 @@ import {
 } from "./observability";
 import type { CheckResult, GateContext, PreSettleGate } from "./gate";
 import type { ReceiptSink } from "./receipts";
+import { quoteHash, type QuoteCommitment } from "./quote-commitment";
 import {
   BREAKER_METRICS,
   MeteredCorridorHealthStore,
@@ -153,6 +154,11 @@ export interface EngineDeps {
    * the engine never depends on how receipts are stored.
    */
   receipts?: ReceiptSink;
+  /**
+   * Records the accepted quote's hash before settlement (#928). Off when
+   * omitted. A failure is logged and the payment goes on.
+   */
+  commitQuote?: (commitment: QuoteCommitment) => Promise<void>;
   /** Maximum payment amount while a corridor has no fresh canary proof. Defaults to "10". */
   unprovenMaxAmount?: string;
   /**
@@ -1006,6 +1012,24 @@ async function runAttempt(
       };
       if (run.sourceTransactionId) return context.holdAndStop(expired);
       return finishFailure(expired);
+    }
+
+    if (deps.commitQuote) {
+      const commitment: QuoteCommitment = {
+        provenance: "sender-recorded",
+        idempotencyKey: run.idempotencyKey,
+        quoteHash: quoteHash(q.value),
+      };
+      const fields = { ...commitment, corridorId: corridor.id };
+      try {
+        await deps.commitQuote(commitment);
+        (deps.logger ?? silentLogger).log("info", "corridor.quote.committed", fields);
+      } catch (cause) {
+        (deps.logger ?? silentLogger).log("warn", "corridor.quote.commit_failed", {
+          ...fields,
+          error: cause instanceof Error ? cause.message : String(cause),
+        });
+      }
     }
 
     {
