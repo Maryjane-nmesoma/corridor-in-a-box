@@ -1401,7 +1401,6 @@ export function createService(options: ServiceOptions): Service {
         },
       };
     }
-
     // --- GET /payments ---
     if (req.method === "GET" && path === "/payments") {
       const store = options.deps.idempotency;
