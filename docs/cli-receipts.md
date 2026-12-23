@@ -1,6 +1,6 @@
 # Receipts CLI Reference
 
-- **Status:** Draft — `corridor keys check` (#937), `corridor receipt show` (#934) and `corridor receipt submit` (#935) are live; `corridor receipt verify` (#933), and `corridor receipts list` (#936) are pending upstream implementation.
+- **Status:** Draft — `corridor keys check` (#937), `corridor receipt show` (#934), `corridor receipt verify` (#933), `corridor receipt submit` (#935), and `corridor receipts list` (#936) are all live.
 - **Design reference:** [RFC 0005, signed transfer receipts](rfcs/0005-signed-receipts.md)
 
 ## Live Commands
@@ -23,6 +23,17 @@ corridor keys check <domain> [--contract <C...>] [--network <testnet|public>] [-
 | `--json`                      | No       | `false`                                    | Emit machine-readable JSON (`domain`, `status`, `tomlKey`, `chainKey`, `error`). |
 
 Possible `status` values: `match`, `mismatch`, `not-bound`, `toml-error`, `chain-error`.
+
+### `corridor receipts list --anchor <domain>`
+
+Lists the receipts the contract holds for one anchor, oldest first.
+
+```bash
+corridor receipts list --anchor <domain> [--limit <n>] [--contract <C...>] [--network <testnet|public>] [--rpc <url>] [--json]
+```
+
+`--limit` defaults to 50. Amounts are the strings the anchor signed, and `-`
+means the anchor sent none.
 
 ### `corridor receipt show <runId>`
 
@@ -48,11 +59,37 @@ corridor receipt submit <runId> [--anchor <domain>] [--dry-run] [--network <test
 
 `--dry-run` needs no signer and sends nothing. The network defaults to testnet.
 
-## Planned Commands (Blocked on #933–#936)
+### `corridor receipt verify <file|hash>`
 
-Exact flags will be documented here as each command merges:
+Checks a receipt and prints each check. Exit code 0 means verified, 1 not
+verified, 2 bad usage or an unreadable file.
 
-| Command                                | Tracking issue                                                            | Purpose                                               |
-| -------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `corridor receipt verify <file\|hash>` | [#933](https://github.com/corridor-in-a-box/corridor-in-a-box/issues/933) | Verify a receipt's signature, bound key, and checks.  |
-| `corridor receipts list`               | [#936](https://github.com/corridor-in-a-box/corridor-in-a-box/issues/936) | List receipts filterable by anchor domain and status. |
+```bash
+corridor receipt verify <file|hash> [--key <G...>] [--offline] [--contract <C...>] [--network <testnet|public>] [--rpc <url>] [--json]
+```
+
+A **file** is JSON holding the callback exactly as it arrived:
+
+```json
+{
+  "id": "<optional sha256 of the body, hex>",
+  "anchorDomain": "anchor.example",
+  "host": "business.example",
+  "timestamp": 1700000000,
+  "signature": "<base64>",
+  "body": "<the raw body; use bodyBase64 if it is not text>"
+}
+```
+
+| Check       | What it asks                                                                    |
+| ----------- | ------------------------------------------------------------------------------- |
+| `hash`      | Does the body match the stated `id`?                                            |
+| `key`       | What is the anchor's key, from its `stellar.toml` or `--key`?                   |
+| `signature` | Did that key sign `<timestamp>.<host>.<body>`?                                  |
+| `chain`     | Does the contract hold this receipt, for this anchor? Skipped with `--offline`. |
+
+The age of the timestamp is not checked: a stored receipt is expected to be old.
+A key the anchor has since replaced fails; pass the old one with `--key`.
+
+A **hash** is looked up on the contract, which verified the signature when the
+receipt was submitted.

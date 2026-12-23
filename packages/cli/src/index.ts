@@ -91,6 +91,8 @@ import {
 } from "./plan-registry.js";
 import { routesCommand } from "./routes.js";
 import { defaultReceiptsDeployment, keysCommand } from "./keys.js";
+import { receiptsCommand } from "./receipts-list.js";
+import { receiptCommand as receiptVerifyCommand } from "./receipt-verify.js";
 
 /** The first line is the main usage text; the breaker help follows it. */
 const USAGE = [
@@ -105,6 +107,8 @@ const USAGE = [
   "       corridor new --from-registry <domain> [options]",
   "       corridor simulate <file.corridor.yaml> --amount <amount> [--json]",
   "       corridor keys check <domain> [--contract <C...>] [--network <testnet|public>] [--rpc <url>] [--json]",
+  "       corridor receipts list --anchor <domain> [--limit <n>] [--contract <C...>] [--network <testnet|public>] [--rpc <url>] [--json]",
+  "       corridor receipt verify <file|hash> [--key <G...>] [--offline] [--contract <C...>] [--network <testnet|public>] [--rpc <url>] [--json]",
   "       corridor completion <bash|zsh|fish>",
   "       corridor receipt show <runId> [--anchor <domain>] [--json]",
   "       corridor receipt submit <runId> [--anchor <domain>] [--dry-run] [--network testnet|public] [--contract <C...>] [--rpc <url>]",
@@ -136,6 +140,7 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === "completion") return completionCommand(argv.slice(1));
   if (cmd === "diff") return diffCommand(argv.slice(1));
   if (cmd === "keys") return keysCommand(argv.slice(1));
+  if (cmd === "receipts") return receiptsCommand(argv.slice(1));
   if (cmd === "receipt") return receiptCommand(argv.slice(1));
   if (!cmd || (cmd !== "validate" && cmd !== "plan" && cmd !== "lint" && cmd !== "canary")) {
     console.error(USAGE);
@@ -481,6 +486,7 @@ async function resolveCommand(args: string[]): Promise<number> {
 }
 
 async function receiptCommand(argv: string[]): Promise<number> {
+  if (argv[0] === "verify") return receiptVerifyCommand(argv);
   const parsed = parseReceiptArgs(argv);
   if (!parsed) {
     console.error(RECEIPT_USAGE);
@@ -529,7 +535,6 @@ function receiptContractClient(args: ReceiptArgs): SorobanReceiptContractClient 
     allowPublicNetwork: args.network === "public",
   });
 }
-
 async function withStore(
   fn: (store: PostgresIdempotencyStore) => Promise<number>,
 ): Promise<number> {
@@ -652,6 +657,7 @@ const COMPLETION_COMMANDS = [
   "routes",
   "diff",
   "keys",
+  "receipts",
   "receipt",
   "doctor",
   "completion",
@@ -680,7 +686,19 @@ const COMPLETION_FLAGS: Record<string, readonly string[]> = {
   ],
   diff: [],
   keys: ["check", "--contract", "--network", "--rpc", "--json"],
-  receipt: ["show", "submit", "--anchor", "--json", "--dry-run", "--network", "--contract"],
+  receipt: [
+    "show",
+    "submit",
+    "verify",
+    "--anchor",
+    "--dry-run",
+    "--key",
+    "--offline",
+    "--contract",
+    "--network",
+    "--rpc",
+    "--json",
+  ],
   doctor: ["--live", "--network"],
   completion: ["bash", "zsh", "fish"],
 };
