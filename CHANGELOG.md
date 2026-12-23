@@ -7,6 +7,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## [Unreleased]
 
+### Added — `corridor receipts list` (#936)
+
+- Lists the receipts the contract holds for an anchor, with `--limit` and `--json`.
+
 ### Added — `corridor receipt verify` (#933)
 
 - Checks a receipt file (hash, anchor key, signature, on-chain copy) or looks a receipt hash up on the contract, printing each check.
