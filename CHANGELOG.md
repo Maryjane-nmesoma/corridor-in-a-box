@@ -7,6 +7,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reache
 
 ## [Unreleased]
 
+### Added — `corridor receipt verify` (#933)
+
+- Checks a receipt file (hash, anchor key, signature, on-chain copy) or looks a receipt hash up on the contract, printing each check.
+
 ### Added — latest receipt on the dashboard (#952)
 
 - The home page shows the newest testnet receipt from `web/lib/generated/testnet-receipts.json`,

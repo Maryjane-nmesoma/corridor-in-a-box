@@ -84,6 +84,7 @@ import {
 } from "./plan-registry.js";
 import { routesCommand } from "./routes.js";
 import { keysCommand } from "./keys.js";
+import { receiptCommand as receiptVerifyCommand } from "./receipt-verify.js";
 
 /** The first line is the main usage text; the breaker help follows it. */
 const USAGE = [
@@ -98,6 +99,7 @@ const USAGE = [
   "       corridor new --from-registry <domain> [options]",
   "       corridor simulate <file.corridor.yaml> --amount <amount> [--json]",
   "       corridor keys check <domain> [--contract <C...>] [--network <testnet|public>] [--rpc <url>] [--json]",
+  "       corridor receipt verify <file|hash> [--key <G...>] [--offline] [--contract <C...>] [--network <testnet|public>] [--rpc <url>] [--json]",
   "       corridor completion <bash|zsh|fish>",
   "       corridor receipt show <runId> [--anchor <domain>] [--json]",
   "",
@@ -473,6 +475,7 @@ async function resolveCommand(args: string[]): Promise<number> {
 }
 
 async function receiptCommand(argv: string[]): Promise<number> {
+  if (argv[0] === "verify") return receiptVerifyCommand(argv);
   const parsed = parseReceiptArgs(argv);
   if (!parsed) {
     console.error(RECEIPT_USAGE);
@@ -646,7 +649,17 @@ const COMPLETION_FLAGS: Record<string, readonly string[]> = {
   ],
   diff: [],
   keys: ["check", "--contract", "--network", "--rpc", "--json"],
-  receipt: ["show", "--anchor", "--json"],
+  receipt: [
+    "show",
+    "verify",
+    "--anchor",
+    "--key",
+    "--offline",
+    "--contract",
+    "--network",
+    "--rpc",
+    "--json",
+  ],
   doctor: ["--live", "--network"],
   completion: ["bash", "zsh", "fish"],
 };
