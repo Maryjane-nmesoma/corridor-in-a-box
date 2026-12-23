@@ -88,7 +88,7 @@ import {
   type RouteChoice,
 } from "./observability";
 import type { CheckResult, GateContext, PreSettleGate } from "./gate";
-import type { ReceiptSink } from "./receipts";
+import { publishRunReceipt, type ReceiptPublishing, type ReceiptSink } from "./receipts";
 import { quoteHash, type QuoteCommitment } from "./quote-commitment";
 import {
   BREAKER_METRICS,
@@ -154,6 +154,11 @@ export interface EngineDeps {
    * the engine never depends on how receipts are stored.
    */
   receipts?: ReceiptSink;
+  /**
+   * Publish a completed run's receipt on chain. Off when omitted. `execute()`
+   * waits for the transaction to confirm before returning.
+   */
+  publishReceipts?: ReceiptPublishing;
   /**
    * Records the accepted quote's hash before settlement (#928). Off when
    * omitted. A failure is logged and the payment goes on.
@@ -799,6 +804,7 @@ async function runAttempt(
   run.quoteFirm = q.value.firm;
   run.priceLabel = q.value.firm ? "locked" : "indicative";
   run.settlementAmount = q.value.sourceAmount.amount;
+  run.promisedAmount = q.value.destAmount;
 
   const guaranteeEstimates = Boolean(opts.guaranteeEstimates ?? deps.guaranteeEstimates);
   let guaranteedAmountStr: string | undefined;
@@ -1162,6 +1168,7 @@ async function runAttempt(
   }
   // The one outcome that clears a lane's consecutive-failure count.
   await recordOutcome("completed");
+  await publishRunReceipt(deps.publishReceipts, run, deps.logger ?? silentLogger);
   metrics.timing("corridor.duration", now() - startedAt, { corridor: corridor.id });
   return ok(toResult(run, trail));
 }
@@ -2105,6 +2112,7 @@ async function resumeRun(
     const done = await context.advance("completed");
     if (!done.ok) return done;
     await recordOutcome("completed");
+    await publishRunReceipt(deps.publishReceipts, run, deps.logger ?? silentLogger);
     return ok(toResult(run, trail));
   }
 
